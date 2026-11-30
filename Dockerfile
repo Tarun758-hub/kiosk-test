@@ -12,6 +12,7 @@ COPY . /var/www/html
 RUN printf '%s\n' \
     '<VirtualHost *:80>' \
     '    DocumentRoot /var/www/html' \
+    '    DirectoryIndex kiosk.html index.php index.html' \
     '    <Directory /var/www/html>' \
     '        AllowOverride All' \
     '        Require all granted' \
