@@ -103,6 +103,22 @@ $forwardHeaders = [
     'Origin: ' . $baseOrigin,
     'Referer: ' . $baseOrigin . $path,
 ];
+$authHeaderNames = [
+    'Authorization', 'X-Auth-Token', 'X-Access-Token', 'X-Token', 'X-CSRF-Token',
+];
+// Some EHR resources are requested as plain <script>/<img> tags and therefore
+// cannot carry the token header that the EHR API uses. Persist the token in a
+// scoped HttpOnly browser cookie so the proxy can add it to those requests too.
+foreach ($authHeaderNames as $authHdr) {
+    $authServerKey = 'HTTP_' . strtoupper(str_replace('-', '_', $authHdr));
+    $authCookieName = $targetKey . '__proxy_' . strtolower(str_replace('-', '_', $authHdr));
+    if (!empty($_SERVER[$authServerKey])) {
+        setcookie($authCookieName, $_SERVER[$authServerKey], [
+            'path' => '/', 'httponly' => true, 'secure' => !empty($_SERVER['HTTPS']),
+            'samesite' => 'Lax',
+        ]);
+    }
+}
 $forwardedHeaderNames = [
     'Accept', 'Accept-Language', 'Content-Type', 'Cookie', 'User-Agent',
     'X-Requested-With', 'Authorization', 'X-MBZ-Encrypted-Key',
@@ -127,6 +143,11 @@ foreach ($forwardedHeaderNames as $hdr) {
         }
     } elseif (!empty($_SERVER[$serverKey])) {
         $forwardHeaders[] = $hdr . ': ' . $_SERVER[$serverKey];
+    } elseif ($hdr !== 'Cookie') {
+        $authCookieName = $targetKey . '__proxy_' . strtolower(str_replace('-', '_', $hdr));
+        if (!empty($_COOKIE[$authCookieName])) {
+            $forwardHeaders[] = $hdr . ': ' . $_COOKIE[$authCookieName];
+        }
     }
 }
 
