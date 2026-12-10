@@ -97,12 +97,18 @@ if (in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true)) {
     }
 }
 
-// Forward relevant headers
+// Forward relevant headers.  The EHR adds authentication/CSRF headers after
+// OTP verification, so do not limit forwarding to only the initial common set.
 $forwardHeaders = [
     'Origin: ' . $baseOrigin,
     'Referer: ' . $baseOrigin . $path,
 ];
-foreach (['Accept', 'Accept-Language', 'Content-Type', 'Cookie', 'User-Agent', 'X-Requested-With', 'Authorization', 'X-MBZ-Encrypted-Key'] as $hdr) {
+$forwardedHeaderNames = [
+    'Accept', 'Accept-Language', 'Content-Type', 'Cookie', 'User-Agent',
+    'X-Requested-With', 'Authorization', 'X-MBZ-Encrypted-Key',
+    'X-Auth-Token', 'X-Access-Token', 'X-Token', 'X-CSRF-Token',
+];
+foreach ($forwardedHeaderNames as $hdr) {
     $serverKey = 'HTTP_' . strtoupper(str_replace('-', '_', $hdr));
     if ($hdr === 'Content-Type' && !empty($_SERVER['CONTENT_TYPE'])) {
         $forwardHeaders[] = 'Content-Type: ' . $_SERVER['CONTENT_TYPE'];
@@ -122,6 +128,26 @@ foreach (['Accept', 'Accept-Language', 'Content-Type', 'Cookie', 'User-Agent', '
     } elseif (!empty($_SERVER[$serverKey])) {
         $forwardHeaders[] = $hdr . ': ' . $_SERVER[$serverKey];
     }
+}
+
+// Preserve other browser-supplied application headers used by the EHR, while
+// excluding hop-by-hop headers and headers that must be set by this proxy.
+foreach ($_SERVER as $serverKey => $serverValue) {
+    if (strpos($serverKey, 'HTTP_') !== 0 || $serverValue === '') {
+        continue;
+    }
+    $hdr = str_replace('_', '-', substr($serverKey, 5));
+    $lower = strtolower($hdr);
+    if (in_array($lower, [
+        'host', 'connection', 'content-length', 'transfer-encoding',
+        'origin', 'referer', 'cookie', 'authorization', 'user-agent',
+        'accept', 'accept-language', 'x-requested-with',
+        'x-mbz-encrypted-key', 'x-auth-token', 'x-access-token', 'x-token',
+        'x-csrf-token',
+    ], true)) {
+        continue;
+    }
+    $forwardHeaders[] = $hdr . ': ' . $serverValue;
 }
 curl_setopt($ch, CURLOPT_HTTPHEADER, $forwardHeaders);
 
